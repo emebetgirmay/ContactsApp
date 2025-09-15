@@ -17,3 +17,4 @@ interface ContactsDao {
     @Query("SELECT * FROM Contacts WHERE contactId = :contactId")
     fun getContactById(contactId: Int): LiveData<Contact>
 }
+
