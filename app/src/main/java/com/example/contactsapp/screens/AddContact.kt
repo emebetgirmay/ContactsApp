@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.contactsapp.model.Contact
-import com.example.contactsapp.viewmodel.ContactsViewModel
 
 
 

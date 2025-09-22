@@ -1,5 +1,5 @@
-package com.example.contactsapp.viewmodel
 
+package com.example.contactsapp.screens
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

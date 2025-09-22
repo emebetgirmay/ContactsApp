@@ -8,18 +8,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 
+
+
+
 class ContactsRepository {
-        val database = ContactsDatabase.getDatabase(
-            ContactsApp.appContext)
-        suspend fun saveContact(contact: Contact) {
-            withContext(Dispatchers.IO) {
-                database.contactDao().insertContact(contact)
-            }
-        }
-        fun getContacts(): LiveData<List<Contact>> {
-            return database.contactDao().getAllContacts()
-        }
-        fun getContactById(contactId: Int): LiveData<Contact> {
-            return database.contactDao().getContactById(contactId)
+    private val database = ContactsDatabase.getDatabase(ContactsApp.appContext)
+    private val dao = database.contactDao()
+    suspend fun saveContact(contact: Contact) {
+        withContext(Dispatchers.IO) {
+            dao.insertContact(contact)
         }
     }
+    fun getContacts(): LiveData<List<Contact>> = dao.getAllContacts()
+    fun getContactById(contactId: Int): LiveData<Contact> = dao.getContactById(contactId)
+}
