@@ -1,5 +1,7 @@
 
 package com.example.contactsapp.screens
+import androidx.compose.animation.core.copy
+import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -10,14 +12,21 @@ import com.example.contactsapp.repository.ContactsRepository
 import kotlinx.coroutines.launch
 
 class ContactsViewModel : ViewModel() {
-    val contacts = MutableLiveData<List<Contact>>()
-    val repo = ContactsRepository()
-    val contactLiveData = MutableLiveData<Contact?>()
+    private val _contacts = MutableLiveData<List<Contact>>()
+    val contacts: LiveData<List<Contact>> = _contacts
+
+    private val _contactLiveData = MutableLiveData<Contact?>()
+    val contactLiveData: LiveData<Contact?> = _contactLiveData
+
+    private val repo = ContactsRepository()
+
+    private val allContactsObserver: (List<Contact>) -> Unit = { contactList ->
+        _contacts.value = contactList
+    }
 
     fun getContacts() {
-        repo.getContacts().observeForever { contactList ->
-            contacts.value = contactList
-        }
+        repo.getContacts().removeObserver(allContactsObserver)
+        repo.getContacts().observeForever(allContactsObserver)
     }
 
     fun saveContact(contact: Contact) {
@@ -26,11 +35,38 @@ class ContactsViewModel : ViewModel() {
         }
     }
 
-
     fun getContactById(contactId: Int) {
-        repo.getContactById(contactId).observeForever { contact ->
-            contactLiveData.value = contact
+        viewModelScope.launch {
+            val contact = repo.getSuspendContactById(contactId)
+            _contactLiveData.postValue(contact)
         }
     }
 
+    fun updateContactImage(contactId: Int, imageUrl: String) {
+        viewModelScope.launch {
+            val currentContact = repo.getSuspendContactById(contactId)
+
+            currentContact?.let { contactToUpdate ->
+                val updatedContact = contactToUpdate.copy(imageUrl = imageUrl)
+                repo.updateContact(updatedContact)
+                getContactById(contactId)
+            }
+        }
+    }
+
+    fun deleteContactById(contactId: Int) {
+        viewModelScope.launch {
+            repo.deleteContactById(contactId)
+            if (_contactLiveData.value?.contactId == contactId) {
+                _contactLiveData.postValue(null)
+            }
+        }
+    }
+
+
+    override fun onCleared() {
+        super.onCleared()
+        repo.getContacts().removeObserver(allContactsObserver)
+
+    }
 }

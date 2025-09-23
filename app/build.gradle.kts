@@ -53,6 +53,8 @@ dependencies {
     implementation(libs.material3)
     implementation(libs.room.ktx)
     implementation(libs.ui)
+    implementation(libs.androidx.foundation)
+    implementation(libs.ads.mobile.sdk)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
@@ -75,6 +77,11 @@ dependencies {
 
     implementation(libs.coil.compose)
     implementation(libs.accompanist.permissions)
+
+    implementation(libs.androidx.lifecycle.viewmodel.ktx.v294)
+    implementation(libs.androidx.lifecycle.livedata.ktx.v270)
+    implementation(libs.androidx.lifecycle.runtime.ktx.v270)
+    implementation(libs.androidx.lifecycle.runtime.compose.v270)
 }
 
 ksp {

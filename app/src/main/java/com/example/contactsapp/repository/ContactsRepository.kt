@@ -21,4 +21,22 @@ class ContactsRepository {
     }
     fun getContacts(): LiveData<List<Contact>> = dao.getAllContacts()
     fun getContactById(contactId: Int): LiveData<Contact> = dao.getContactById(contactId)
+    suspend fun updateContact(contact: Contact) {
+        withContext(Dispatchers.IO) {
+            dao.updateContact(contact)
+
+        }
+
+    }
+    suspend fun getSuspendContactById(contactId: Int): Contact? {
+        return withContext(Dispatchers.IO) { // Ensure it runs on a background thread
+            dao.getSuspendContactById(contactId) // Assuming your DAO has this
+        }
+    }
+
+    suspend fun deleteContactById(contactId: Int){
+        withContext(Dispatchers.IO){
+            dao.deleteContactById(contactId)
+        }
+    }
 }

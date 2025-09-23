@@ -1,12 +1,14 @@
 package com.example.contactsapp.screens
 
-import android.Manifest // <-- Corrected import
+import android.Manifest
 import android.content.Context
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image // <-- Import for Image composable
-import androidx.compose.foundation.clickable // <-- Import for clickable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
@@ -24,31 +26,39 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.shape.CircleShape // <-- For circular image
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.clip // <-- For clipping image shape
-import androidx.compose.ui.layout.ContentScale // <-- For image scaling
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource // <-- For placeholder
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.FileProvider
 import androidx.navigation.NavController
-import coil.compose.rememberAsyncImagePainter // <-- Coil for image loading
+import coil.compose.rememberAsyncImagePainter
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import java.io.File
 import java.text.SimpleDateFormat
-import java.util.Date // <-- Use java.util.Date
+import java.util.Date
 import java.util.Locale
+
 
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
@@ -59,80 +69,90 @@ fun ContactDetailsScreen(
     viewModel: ContactsViewModel = viewModel()
 ) {
     val ctx = LocalContext.current
-    var photoUri by remember { mutableStateOf<Uri?>(null) }
-    var tempPhotoUri by remember { mutableStateOf<Uri?>(null) } // To store URI before permission grant
+    var displayPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var tempCameraPhotoUri by remember { mutableStateOf<Uri?>(null) }
+
     val cameraPermissionState = rememberPermissionState(Manifest.permission.CAMERA)
-    var showImageDialog by remember { mutableStateOf(false) } // State for showing the dialog
+    var showImageSourceDialog by remember { mutableStateOf(false) }
 
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
-        if (success && tempPhotoUri != null) {
-            photoUri = tempPhotoUri
-            // Optionally, save the photoUri to your contact's data here
-            // viewModel.updateContactImage(contactId, photoUri.toString())
+        if (success && tempCameraPhotoUri != null) {
+            displayPhotoUri = tempCameraPhotoUri // Update display URI
+            tempCameraPhotoUri?.let { uri ->
+
+                viewModel.updateContactImage(contactId, uri.toString())
+            }
+        } else if (!success) {
+            Toast.makeText(ctx, "Failed to capture image", Toast.LENGTH_SHORT).show()
         }
-        tempPhotoUri = null // Reset temp URI
+        tempCameraPhotoUri = null // Reset temp URI
     }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let {
-            photoUri = it
-            // Optionally, save the photoUri to your contact's data here
-            // viewModel.updateContactImage(contactId, photoUri.toString())
+            displayPhotoUri = it
+            viewModel.updateContactImage(contactId, it.toString())
         }
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) {
-            // Permission granted, create URI and launch camera
-            tempPhotoUri = createImageUri(ctx)
-            tempPhotoUri?.let { uri ->
+            tempCameraPhotoUri = createImageUri(ctx)
+            tempCameraPhotoUri?.let { uri ->
                 cameraLauncher.launch(uri)
-            }
+            } ?: Toast.makeText(ctx, "Could not create image file", Toast.LENGTH_SHORT).show()
         } else {
-            // Handle permission denial (e.g., show a snackbar)
-            tempPhotoUri = null // Reset if permission denied
+            Toast.makeText(ctx, "Camera permission denied", Toast.LENGTH_SHORT).show()
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(contactId) {
         viewModel.getContactById(contactId)
     }
 
     val contact by viewModel.contactLiveData.observeAsState()
 
-    // Load initial image if available from contact data
+
     LaunchedEffect(contact) {
-        contact?.imageUrl?.let {
-            if (it.isNotBlank()) {
-                photoUri = Uri.parse(it)
+        contact?.imageUrl?.let { urlString ->
+            if (urlString.isNotBlank()) {
+                try {
+                    displayPhotoUri = Uri.parse(urlString)
+                } catch (e: Exception) {
+                    displayPhotoUri = null
+                    println("Error parsing image URI: $urlString")
+                }
+            } else {
+                displayPhotoUri = null
             }
+        } ?: run {
+            displayPhotoUri = null
         }
     }
 
-
-    if (showImageDialog) {
-        ImageDialog(
-            onDismiss = { showImageDialog = false },
+    if (showImageSourceDialog) {
+        ImageSourceDialog(
+            onDismiss = { showImageSourceDialog = false },
             onClickCamera = {
-                showImageDialog = false // Dismiss dialog
+                showImageSourceDialog = false
                 if (cameraPermissionState.status.isGranted) {
-                    tempPhotoUri = createImageUri(ctx)
-                    tempPhotoUri?.let { uri ->
+                    tempCameraPhotoUri = createImageUri(ctx)
+                    tempCameraPhotoUri?.let { uri ->
                         cameraLauncher.launch(uri)
-                    }
+                    } ?: Toast.makeText(ctx, "Could not create image file", Toast.LENGTH_SHORT).show()
                 } else {
-                    permissionLauncher.launch(Manifest.permission.CAMERA)
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                 }
             },
             onClickGallery = {
-                showImageDialog = false // Dismiss dialog
-                galleryLauncher.launch("image/*") // Launch gallery picker
+                showImageSourceDialog = false
+                galleryLauncher.launch("image/*")
             }
         )
     }
@@ -140,13 +160,19 @@ fun ContactDetailsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Contact Details") },
+                title = { Text(contact?.name ?: "Contact Details") },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
                         Icon(
                             imageVector = Icons.Filled.ArrowBack,
                             contentDescription = "Back"
                         )
+                    }
+                },
+                actions = {
+
+                    IconButton(onClick = { }) {
+                        Icon(Icons.Filled.Edit, contentDescription = "Edit Contact")
                     }
                 }
             )
@@ -156,124 +182,207 @@ fun ContactDetailsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(horizontal = 16.dp),
+                .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(34.dp))
+            Spacer(Modifier.height(20.dp))
 
-            // Display the image or a placeholder
-            if (photoUri != null) {
-                Image(
-                    painter = rememberAsyncImagePainter(model = photoUri),
-                    contentDescription = "Contact Photo",
-                    modifier = Modifier
-                        .size(150.dp)
-                        .clip(CircleShape) // Make it circular
-                        .clickable { showImageDialog = true }, // Show dialog on click
-                    contentScale = ContentScale.Crop // Crop to fit the circle
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Default.AccountCircle,
-                    contentDescription = "Default Contact Photo",
-                    modifier = Modifier
-                        .size(150.dp)
-                        .align(Alignment.CenterHorizontally)
-                        .clickable { showImageDialog = true }, // Show dialog on click
-                    tint = MaterialTheme.colorScheme.primary
-                )
+
+            Box(
+                modifier = Modifier
+                    .size(150.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable { showImageSourceDialog = true },
+                contentAlignment = Alignment.Center
+            ) {
+                if (displayPhotoUri != null) {
+                    Image(
+                        painter = rememberAsyncImagePainter(
+                            model = displayPhotoUri,
+                            onError = { error ->
+                                println("Coil error: ${error.result.throwable.message}")
+                                displayPhotoUri = null
+                            }
+                        ),
+                        contentDescription = "Contact Photo",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.AccountCircle,
+                        contentDescription = "Default Contact Photo",
+                        modifier = Modifier.size(100.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
+            Spacer(Modifier.height(24.dp))
 
-            Spacer(Modifier.height(16.dp))
+            contact?.let { currentContact ->
+                Text(
+                    text = currentContact.name,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(16.dp))
 
-            contact?.let {
-                Text(text = it.name, style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(8.dp))
-                Text(text = "📞 ${it.phoneNumber}")
-                if (it.email.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(text = "✉️ ${it.email}") // Added email icon
+                DetailItem(
+                    icon = Icons.Outlined.Phone,
+                    text = currentContact.phoneNumber,
+                    contentDescription = "Phone Number"
+                )
+
+                if (currentContact.email.isNotBlank()) {
+                    DetailItem(
+                        icon = Icons.Outlined.Email,
+                        text = currentContact.email,
+                        contentDescription = "Email Address"
+                    )
                 }
-                // imageUrl is now handled by the photoUri state,
-                // but you might want to display the raw URL for debugging or other purposes
-                // if (!it.imageUrl.isNullOrBlank() && photoUri == null) {
-                //     Spacer(Modifier.height(4.dp))
-                //     Text(text = "Stored Image URL: ${it.imageUrl}")
-                // }
 
-                Spacer(Modifier.height(24.dp))
+
+
+                Spacer(Modifier.weight(1f))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly // Changed for better spacing
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { /* TODO: Implement call action */ }) {
-                        Icon(imageVector = Icons.Default.Call, contentDescription = "Call")
-                    }
-                    IconButton(onClick = { /* TODO: Implement message action */ }) {
-                        Icon(imageVector = Icons.Outlined.Send, contentDescription = "Message")
-                    }
+                    ActionButton(
+                        icon = Icons.Default.Call,
+                        text = "Call",
+                        onClick = { }
+                    )
+                    ActionButton(
+                        icon = Icons.Outlined.Send,
+                        text = "Message",
+                        onClick = { }
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+            } ?: run {
+                Spacer(Modifier.height(20.dp))
+                if (viewModel.contactLiveData.value == null && contactId != 0) {
+                    CircularProgressIndicator()
+                    Text("Loading contact details...")
+                } else {
+                    Text("Contact not found.")
                 }
             }
         }
     }
 }
 
-fun createImageUri(context: Context): Uri? {
-    return try {
-        // Use java.util.Date for SimpleDateFormat
-        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-        val fileName = "JPEG_${timestamp}_" // Added underscore for createTempFile
-        val storageDir = context.getExternalFilesDir("Pictures") // No need for File() wrapper
-
-        if (storageDir != null && !storageDir.exists()) {
-            storageDir.mkdirs()
-        }
-
-        // Ensure storageDir is not null before creating the file
-        val imageFile = File.createTempFile(fileName, ".jpg", storageDir)
-
-        FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.provider", // Make sure this matches your FileProvider authority
-            imageFile
+@Composable
+private fun DetailItem(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, contentDescription: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp)
         )
-    } catch (e: Exception) {
-        e.printStackTrace()
-        null
+        Spacer(Modifier.width(16.dp))
+        Text(text = text, style = MaterialTheme.typography.bodyLarge)
     }
-    // Removed unnecessary 'as Uri?' cast, as the function already returns Uri?
 }
 
 @Composable
-fun ImageDialog(
+private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(imageVector = icon, contentDescription = text)
+            Spacer(Modifier.width(8.dp))
+            Text(text)
+        }
+    }
+}
+
+
+@Composable
+fun ImageSourceDialog(
     onDismiss: () -> Unit,
     onClickCamera: () -> Unit,
     onClickGallery: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .padding(16.dp) // Add some padding to the dialog content
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp) // Space between items
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            tonalElevation = AlertDialogDefaults.TonalElevation
         ) {
-            Text(text = "Select photo from:", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = onClickCamera, // Corrected: Pass the lambda directly
-                modifier = Modifier.fillMaxWidth()
+            Column(
+                modifier = Modifier
+                    .padding(24.dp)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(text = "Camera")
-            }
-            Button(
-                onClick = onClickGallery,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(text = "Gallery")
+                Text(
+                    text = "Change contact photo",
+                    style = MaterialTheme.typography.titleLarge
+                )
+                Text(
+                    text = "Select source:",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = onClickCamera,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Take Photo (Camera)")
+                }
+                Button(
+                    onClick = onClickGallery,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Choose from Gallery")
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Text("Cancel")
+                }
             }
         }
+    }
+}
+fun createImageUri(context: Context): Uri? {
+    return try {
+        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+        val imageFileName = "JPEG_${timestamp}_"
+        val storageDir = context.getExternalFilesDir("Pictures")
+
+        if (storageDir != null && !storageDir.exists()) {
+            storageDir.mkdirs()
+        }
+
+        val imageFile = File.createTempFile(
+            imageFileName,
+            ".jpg",
+            storageDir
+        )
+        FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.provider",
+            imageFile
+        )
+    } catch (e: Exception) {
+        e.printStackTrace()
+        Toast.makeText(context, "Error creating image file: ${e.message}", Toast.LENGTH_LONG).show()
+        null
     }
 }

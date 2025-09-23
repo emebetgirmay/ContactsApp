@@ -24,7 +24,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @Composable
 fun ContactsScreen(
     onClickAdd: () -> Unit,
-    onClickContact: (Int) -> Unit, // ✅ Accept click handler
+    onClickContact: (Int) -> Unit,
     viewModel: ContactsViewModel = viewModel()
 ) {
     viewModel.getContacts()
